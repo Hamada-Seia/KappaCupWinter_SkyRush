@@ -7,12 +7,29 @@
 
 using namespace nsK2EngineLow;
 
-void Enemy::Init(const Vector3& pos)
+void Enemy::Init(const Vector3& pos, bool isMidBoss)
 {
-    m_modelRender.Init("Assets/modelData/NormalEnemy.tkm");
-    // 敵モデルの大きさ
-    m_modelRender.SetScale(Vector3(1.25f, 1.25f, 1.25f));
+    // 中ボスか小敵かを設定
+    m_isMidBoss = isMidBoss;
 
+    if (m_isMidBoss)
+    {
+        // 中ボスのモデル
+        m_modelRender.Init("Assets/modelData/ChuBoss.tkm");
+        m_modelRender.SetScale(Vector3(1.00f, 1.00f, 1.00f));
+
+        // 中ボスのHP
+        m_maxHP = 180;
+    }
+    else
+    {
+        // 小敵のモデル
+        m_modelRender.Init("Assets/modelData/NormalEnemy.tkm");
+        m_modelRender.SetScale(Vector3(0.75f, 0.75f, 0.75f));
+
+        // 小敵のHP
+        m_maxHP = 90;
+    }
     m_pos = pos;
 
     // 初期位置を帰還先として保存
@@ -33,7 +50,7 @@ void Enemy::Init(const Vector3& pos)
         randomInitialized = true;
     }
 
-    m_attackTimer = rand() % 180 + 120;
+    m_attackTimer = rand() % 90 + 60;
     m_chargeTimer = 0;
     m_modelRender.SetPosition(m_pos);
 
@@ -49,13 +66,16 @@ void Enemy::Init(const Vector3& pos)
     m_warningTimer = 0;
     m_savedPlayerPos = Vector3::Zero;
     m_chargeDirection = Vector3::Zero;
+
+    // 敵を出現状態にする
+    m_isActive = true;
 }
 
 void Enemy::Update(const Vector3& playerPos, const Vector3& playerForward)
 {
     m_chargeStarted = false;
 
-    if (IsDead())
+    if (!m_isActive || IsDead())
         return;
 
     // ① 初期位置へ帰還中
@@ -72,7 +92,7 @@ void Enemy::Update(const Vector3& playerPos, const Vector3& playerForward)
             m_isReturning = false;
 
             // 次の攻撃までの時間を設定
-            m_attackTimer = rand() % 180 + 120;
+            m_attackTimer = rand() % 90 + 60;
         }
         else
         {
@@ -151,7 +171,7 @@ void Enemy::Update(const Vector3& playerPos, const Vector3& playerForward)
 
 void Enemy::Render(RenderContext& rc)
 {
-    if (!IsDead())
+    if (m_isActive && !IsDead())
     {
         m_modelRender.Draw(rc);
     }
@@ -233,4 +253,16 @@ Quaternion Enemy::GetRotation() const
     Quaternion rot;
     rot.SetRotationDegY(180.0f);
     return rot;
+}
+
+// 出現状態を取得
+bool Enemy::IsActive() const
+{
+    return m_isActive;
+}
+
+// 出現状態を変更
+void Enemy::SetActive(bool active)
+{
+    m_isActive = active;
 }

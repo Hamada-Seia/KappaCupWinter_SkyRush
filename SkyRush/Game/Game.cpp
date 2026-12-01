@@ -6,6 +6,23 @@
 
 using namespace nsK2EngineLow;
 
+// 指定した範囲のランダムな数値を取得
+static float RandomRange(float min, float max)
+{
+    float rate = (float)rand() / (float)RAND_MAX;
+    return min + (max - min) * rate;
+}
+
+// 敵のランダムな出現位置を作る
+static Vector3 MakeRandomEnemyPosition(float z)
+{
+    return Vector3(
+        RandomRange(-180.0f, 180.0f),  // 左右
+        RandomRange(30.0f, 120.0f),    // 上下
+        z                              // 奥行き固定
+    );
+}
+
 bool Game::Start()
 
 
@@ -46,11 +63,11 @@ bool Game::Start()
 
     // 1枚目
     m_seaRender.SetScale(Vector3(75.0f, 1.0f, 75.0f));
-    m_seaRender.SetPosition(0.0f, -30.0f, 0.0f);
+    m_seaRender.SetPosition(0.0f, -60.0f, 0.0f);
 
     // 2枚目を1枚目の前方に配置
     m_seaRender2.SetScale(Vector3(75.0f, 1.0f, 75.0f));
-    m_seaRender2.SetPosition(0.0f, -30.0f, SEA_LENGTH);
+    m_seaRender2.SetPosition(0.0f, -60.0f, SEA_LENGTH);
 
     // レティクル
     m_reticle.Init("Assets/modelData/rtkr_green.DDS", 110.0f, 90.0f);
@@ -64,10 +81,13 @@ bool Game::Start()
     m_gameOverUI.Init("Assets/modelData/GameOver.DDS", 1920.0f, 1080.0f);
 
     // 小敵の攻撃予告ラインを初期化
-    m_warningLine.Init("Assets/modelData/RedLine.DDS", 400.0f, 400.0f);
+    for (int i = 0; i < MAX_ENEMIES; i++)
+    {
+        m_warningLines[i].Init("Assets/modelData/RedLine.DDS", 400.0f, 400.0f);
 
-    // 画像の中心を回転の基準にする
-    m_warningLine.SetPivot(Vector2(0.5f, 0.5f));
+        // 画像の中心を回転の基準にする
+        m_warningLines[i].SetPivot(Vector2(0.5f, 0.5f));
+    }
 
     // HPバーの背景（中央基準）
     m_hpBase.Init("Assets/modelData/HP.DDS", 400.0f, 32.0f);
@@ -167,10 +187,20 @@ bool Game::Start()
     //PlayerHPの初期化
     m_playerHP.Init();
 
-    //Enemyの初期化
-    m_enemy.Init(Vector3(0.0f, 0.0f, 300.0f));
+    // 敵の初期化
+    for (int i = 0; i < MAX_ENEMIES; i++)
+    {
+        m_enemies[i].Init(Vector3(0.0f, -10000.0f, 0.0f));
+        m_enemies[i].SetActive(false);
+    }
+
+    m_currentWave = 1;
+    m_waveWaitTimer = 0;
+    m_isWaveWaiting = false;
     m_defeatedEnemyCount = 0;
-    m_gameState = GameState::Title;
+
+    // Wave1：小敵1体
+    m_enemies[0].Init(MakeRandomEnemyPosition(150.0f));
 
 
 
@@ -209,7 +239,21 @@ void Game::Update()
             m_playerMove.Init();
             m_playerHP.Init();
             m_bullets.Init();
-            m_enemy.Init(Vector3(0.0f, 0.0f, 200.0f));
+
+            // 敵を全員非出現にする
+            for (int i = 0; i < MAX_ENEMIES; i++)
+            {
+                m_enemies[i].Init(Vector3(0.0f, -10000.0f, 0.0f));
+                m_enemies[i].SetActive(false);
+            }
+
+            // Wave1開始
+            m_currentWave = 1;
+            m_waveWaitTimer = 0;
+            m_isWaveWaiting = false;
+            m_defeatedEnemyCount = 0;
+
+            m_enemies[0].Init(MakeRandomEnemyPosition(150.0f));
 
             m_defeatedEnemyCount = 0;
             m_shotCoolTime = 0;
@@ -354,28 +398,107 @@ void Game::Update()
     }
 
 
-
-
-
-    m_enemy.Update(
-        m_playerMove.GetPosition(),
-        m_playerMove.GetForward()
-    );
-
-    // 自機と敵の接触判定
-    if (!m_enemy.IsDead() &&
-        !m_playerHP.IsDead() &&
-        m_enemy.IsCharging() &&
-        !m_enemy.HasDamaged())
+    // 出現中の敵を更新
+    for (int i = 0; i < MAX_ENEMIES; i++)
     {
-        Vector3 playerPos = m_playerMove.GetPosition();
-        Vector3 enemyPos = m_enemy.GetPosition();
+        if (!m_enemies[i].IsActive())
+            continue;
 
-        // 自機の前方・右方向
-        Vector3 playerForward = m_playerMove.GetForward();
+        m_enemies[i].Update(
+            m_playerMove.GetPosition(),
+            m_playerMove.GetForward()
+        );
+    }
+
+    // Wave間の待機処理
+    if (m_isWaveWaiting)
+    {
+        m_waveWaitTimer--;
+
+        // 5秒経過したら次のWaveへ
+        if (m_waveWaitTimer <= 0)
+        {
+            m_isWaveWaiting = false;
+            m_currentWave++;
+            m_defeatedEnemyCount = 0;
+
+            // 前のWaveの敵を全員非出現にする
+            for (int i = 0; i < MAX_ENEMIES; i++)
+            {
+                m_enemies[i].SetActive(false);
+            }
+
+            // 次のWaveの敵を出現させる
+            switch (m_currentWave)
+            {
+            case 2:
+                // Wave2：小敵6体
+                for (int i = 0; i < 6; i++)
+                {
+                    m_enemies[i].Init(
+                        MakeRandomEnemyPosition(150.0f),
+                        false
+                    );
+                }
+                break;
+
+            case 3:
+                // Wave3：小敵4体
+                for (int i = 0; i < 4; i++)
+                {
+                    m_enemies[i].Init(
+                        MakeRandomEnemyPosition(150.0f),
+                        false
+                    );
+                }
+
+                // 中ボス2体
+                for (int i = 4; i < 6; i++)
+                {
+                    m_enemies[i].Init(
+                        MakeRandomEnemyPosition(150.0f),
+                        true
+                    );
+                }
+                break;
+
+            case 4:
+                // Wave4：中ボス6体
+                for (int i = 0; i < 6; i++)
+                {
+                    m_enemies[i].Init(
+                        MakeRandomEnemyPosition(150.0f),
+                        true
+                    );
+                }
+                break;
+
+            case 5:
+                // Wave5：大ボス
+                // ※大ボス実装時に追加
+                break;
+            }
+        }
+    }
+
+
+    // 出現中の敵と自機の接触判定
+    for (int i = 0; i < MAX_ENEMIES; i++)
+    {
+        if (!m_enemies[i].IsActive() ||
+            m_enemies[i].IsDead() ||
+            m_playerHP.IsDead() ||
+            !m_enemies[i].IsCharging() ||
+            m_enemies[i].HasDamaged())
+        {
+            continue;
+        }
+
+        Vector3 playerPos = m_playerMove.GetPosition();
+        Vector3 enemyPos = m_enemies[i].GetPosition();
+
         Vector3 playerRight = m_playerMove.GetRight();
 
-        // 判定球の中心位置
         Vector3 playerHit[3];
         playerHit[0] = playerPos;
         playerHit[1] = playerPos + playerRight * 18.0f;
@@ -391,11 +514,11 @@ void Game::Update()
 
         bool isHit = false;
 
-        for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
         {
-            for (int j = 0; j < 3; j++)
+            for (int k = 0; k < 3; k++)
             {
-                Vector3 diff = playerHit[i] - enemyHit[j];
+                Vector3 diff = playerHit[j] - enemyHit[k];
 
                 if (diff.Length() < PLAYER_RADIUS + ENEMY_RADIUS)
                 {
@@ -416,7 +539,7 @@ void Game::Update()
             soundSource->Init(4);
             soundSource->Play(false);
 
-            m_enemy.SetHasDamaged(true);
+            m_enemies[i].SetHasDamaged(true);
         }
     }
 
@@ -442,18 +565,25 @@ void Game::Update()
     g_camera3D->GetViewProjectionMatrix();
     Vector2 enemyScreenPos;
 
-    // 攻撃予告中だけ赤ラインの位置を更新
-    if (m_enemy.IsWarning() && !m_enemy.IsDead())
+    // 出現中の敵の攻撃予告ラインを更新
+    for (int i = 0; i < MAX_ENEMIES; i++)
     {
+        if (!m_enemies[i].IsActive() ||
+            !m_enemies[i].IsWarning() ||
+            m_enemies[i].IsDead())
+        {
+            continue;
+        }
+
         Vector2 enemyLinePos;
         Vector2 targetLinePos;
 
         // ラインの始点：敵の位置
-        Vector3 enemyWorldPos = m_enemy.GetPosition();
+        Vector3 enemyWorldPos = m_enemies[i].GetPosition();
         enemyWorldPos.y += 5.0f;
 
         // ラインの終点：予告開始時に保存したプレイヤー位置
-        Vector3 targetWorldPos = m_enemy.GetSavedPlayerPos();
+        Vector3 targetWorldPos = m_enemies[i].GetSavedPlayerPos();
 
         // 3D座標を画面座標に変換
         g_camera3D->CalcScreenPositionFromWorldPosition(
@@ -478,28 +608,56 @@ void Game::Update()
         float lineLength = sqrtf(dx * dx + dy * dy);
         float lineAngle = atan2f(dy, dx);
 
-        m_warningLine.SetPosition(lineCenter);
+        m_warningLines[i].SetPosition(lineCenter);
 
         // 赤ラインの大きさ
-        m_warningLine.SetScale(Vector3(lineLength / 312.0f, 2.0f, 1.0f));
+        m_warningLines[i].SetScale(Vector3(lineLength / 312.0f, 2.0f, 1.0f));
 
         // 赤ラインを敵から保存したプレイヤー位置の方向へ回転
         Quaternion lineRotation;
         lineRotation.SetRotationZ(lineAngle);
-        m_warningLine.SetRotation(lineRotation);
+        m_warningLines[i].SetRotation(lineRotation);
 
-        // 赤ラインの表示を更新
-        m_warningLine.Update();
+        m_warningLines[i].Update();
     }
 
-    // 照準位置を敵の原点より上にする
-    Vector3 enemyAimPos = m_enemy.GetPosition();
-    enemyAimPos.y += 5.0f;
+    // ロックオン対象の敵番号
+    int targetEnemyIndex = -1;
 
-    g_camera3D->CalcScreenPositionFromWorldPosition(
-        enemyScreenPos,
-        enemyAimPos
-    );
+    // レティクルに最も近い敵までの距離
+    float nearestDistance = FLT_MAX;
+
+    // 出現中の敵からロックオン対象を探す
+    for (int i = 0; i < MAX_ENEMIES; i++)
+    {
+        if (!m_enemies[i].IsActive() || m_enemies[i].IsDead())
+            continue;
+
+        Vector3 enemyAimPos = m_enemies[i].GetPosition();
+        enemyAimPos.y += 5.0f;
+
+        Vector2 screenPos;
+
+        g_camera3D->CalcScreenPositionFromWorldPosition(
+            screenPos,
+            enemyAimPos
+        );
+
+        float dx = screenPos.x - m_aimX;
+        float dy = screenPos.y - m_aimY;
+
+        float distance = sqrtf(dx * dx + dy * dy);
+
+        // ABの範囲内にいる敵だけ対象
+        if (fabsf(dx) <= 110.0f &&
+            fabsf(dy) <= 100.0f &&
+            distance < nearestDistance)
+        {
+            nearestDistance = distance;
+            targetEnemyIndex = i;
+            enemyScreenPos = screenPos;
+        }
+    }
 
     // 固定カメラの向きを取得
     Vector3 cameraForward = g_camera3D->GetForward();
@@ -518,8 +676,8 @@ void Game::Update()
             aimMoveY = 0.0f;
 
         // 照準を移動
-        m_aimX += aimMoveX * 8.0f;
-        m_aimY += aimMoveY * 8.0f;
+        m_aimX += aimMoveX * 18.0f;
+        m_aimY += aimMoveY * 18.0f;
     }
 
     // 画面外には出さない
@@ -529,42 +687,23 @@ void Game::Update()
     if (m_aimY > 390.0f) m_aimY = 390.0f;
     if (m_aimY < -390.0f) m_aimY = -390.0f;
 
-    // 固定カメラから敵への方向
-    Vector3 toEnemy =
-        m_enemy.GetPosition() - g_camera3D->GetPosition();
+    // ロックオン対象が見つかっているか
+    bool isLockedOn = (targetEnemyIndex != -1);
 
-    // 敵がカメラの前にいるか判定
-    float cameraDistance =
-        cameraForward.x * toEnemy.x +
-        cameraForward.y * toEnemy.y +
-        cameraForward.z * toEnemy.z;
+    // レティクルの位置を決める
+    float reticleX = m_aimX;
+    float reticleY = m_aimY;
 
-    // 敵がABの範囲内にいるか判定
-    bool isLockedOn =
-        !m_enemy.IsDead() &&
-        cameraDistance > 0.0f &&
-        enemyScreenPos.x >= -190.0f &&
-        enemyScreenPos.x <= 160.0f &&
-        enemyScreenPos.y >= -150.0f &&
-        enemyScreenPos.y <= 150.0f;
+    if (isLockedOn)
+    {
+        // AB内に敵がいれば敵を追従
+        reticleX = enemyScreenPos.x;
+        reticleY = enemyScreenPos.y;
+    }
 
-    // レティクルをABの中心に合わせる
-    m_reticle.SetPosition(Vector3(m_aimX, m_aimY, 0.0f));
+    // レティクルを更新
+    m_reticle.SetPosition(Vector3(reticleX, reticleY, 0.0f));
 
-    //if (isLockedOn)
-    //{
-    //    // 敵がABの範囲内
-    //    m_reticle.SetPosition(Vector3(
-    //        enemyScreenPos.x,
-    //        enemyScreenPos.y,
-    //        0.0f
-    //    ));
-    //}
-    //else
-    //{
-    //    // 敵がABの外にいる
-    //    m_reticle.SetPosition(Vector3(0.0f, 0.0f, 0.0f));
-    //}
 
     // オーバーヒート中の処理
     if (m_isOverheated)
@@ -629,8 +768,8 @@ void Game::Update()
             float halfH = g_graphicsEngine->GetFrameBufferHeight() * 0.5f;
 
             // 画面座標を正規化座標に変換
-            float screenX = m_aimX / halfW;
-            float screenY = m_aimY / halfH;
+            float screenX = reticleX / halfW;
+            float screenY = reticleY / halfH;
 
             // 画面の手前側と奥側の座標を作る
             Vector4 nearPos;
@@ -664,11 +803,40 @@ void Game::Update()
 
             aimDirection.Normalize();
 
-            // 弾の狙い先
+            // カメラ位置を取得
+            Vector3 cameraPos = g_camera3D->GetPosition();
+            // 照準計算に使う奥行き位置
+            Vector3 enemyAimPos = cameraPos + cameraForward * 300.0f;
+
+            // ロックオン中なら対象の敵の位置を使う
+            if (isLockedOn)
+            {
+                enemyAimPos = m_enemies[targetEnemyIndex].GetPosition();
+                enemyAimPos.y += 5.0f;
+            }
+
+            // カメラから敵までの距離を取得
+            Vector3 toEnemy = enemyAimPos - cameraPos;
+
+            // カメラの前方向に対する敵の距離
+            float aimDepth =
+                toEnemy.x * cameraForward.x +
+                toEnemy.y * cameraForward.y +
+                toEnemy.z * cameraForward.z;
+
+            // 照準方向とカメラ前方向の内積
+            float forwardDot =
+                aimDirection.x * cameraForward.x +
+                aimDirection.y * cameraForward.y +
+                aimDirection.z * cameraForward.z;
+
+            // 敵と同じ奥行きに照準地点を設定
+            float aimDistance = aimDepth / forwardDot;
+
             Vector3 aimTarget(
-                nearPos.x + aimDirection.x * 1000.0f,
-                nearPos.y + aimDirection.y * 1000.0f,
-                nearPos.z + aimDirection.z * 1000.0f
+                cameraPos.x + aimDirection.x * aimDistance,
+                cameraPos.y + aimDirection.y * aimDistance,
+                cameraPos.z + aimDirection.z * aimDistance
             );
 
             // 弾を発射
@@ -699,7 +867,7 @@ void Game::Update()
             }
 
             // 次の射撃までの時間
-            m_shotCoolTime = 8;
+            m_shotCoolTime = 12;
         }
 
 
@@ -713,55 +881,67 @@ void Game::Update()
     // 弾の更新
     m_bullets.Update();
 
-    // 敵が生きている場合だけ当たり判定
-    if (!m_enemy.IsDead())
-    {
-        for (int i = 0; i < Bullets::MAX_BULLETS; i++)
+        // 出現中の敵と弾の当たり判定
+        for (int enemyIndex = 0; enemyIndex < MAX_ENEMIES; enemyIndex++)
         {
-            if (!m_bullets.IsActive(i))
-                continue;
-
-            Vector3 bulletPos = m_bullets.GetPosition(i);
-            Vector3 enemyPos = m_enemy.GetPosition();
-
-            Vector3 diff = bulletPos - enemyPos;
-
-            float distance = diff.Length();
-
-            if (distance < 20.0f)
+            if (!m_enemies[enemyIndex].IsActive() ||
+                m_enemies[enemyIndex].IsDead())
             {
-                //敵へのダメージ
-                m_enemy.Damage(10);
-                m_bullets.Hit(i);
+                continue;
+            }
 
-                // 敵を撃墜したら撃墜数を増やす
-                if (m_enemy.IsDead())
+            for (int i = 0; i < Bullets::MAX_BULLETS; i++)
+            {
+                if (!m_bullets.IsActive(i))
+                    continue;
+
+                Vector3 bulletPos = m_bullets.GetPosition(i);
+                Vector3 enemyPos = m_enemies[enemyIndex].GetPosition();
+
+                Vector3 diff = bulletPos - enemyPos;
+
+                if (diff.Length() < 20.0f)
                 {
-                    m_defeatedEnemyCount++;
+                    m_enemies[enemyIndex].Damage(10);
+                    m_bullets.Hit(i);
 
-                    auto* explosion = NewGO<EffectEmitter>(0);
-                    explosion->Init(1);
-                    explosion->SetPosition(enemyPos);
-                    explosion->SetScale(Vector3(20.0f, 20.0f, 20.0f));   // 仮
-                    explosion->Play();
+                    // 敵を撃破した場合
+                    if (m_enemies[enemyIndex].IsDead())
+                    {
+                        m_defeatedEnemyCount++;
 
-                    break;
+                        // 爆発エフェクトを生成
+                        auto explosionEffect = NewGO<EffectEmitter>(0);
+                        explosionEffect->Init(1);
+                        explosionEffect->SetPosition(enemyPos);
+                        explosionEffect->SetScale(Vector3(20.0f, 20.0f, 20.0f));
+                        explosionEffect->Play();
+
+                        break;
+                    }
                 }
             }
         }
-    }
-    if (m_defeatedEnemyCount >= MAX_ENEMY_COUNT)
+
+    // 出現中の敵が残っているか確認
+    bool isAnyEnemyAlive = false;
+
+    for (int i = 0; i < MAX_ENEMIES; i++)
     {
-        m_engineSound->Stop();
-        m_gameState = GameState::Clear;
-        return;
+        if (m_enemies[i].IsActive() && !m_enemies[i].IsDead())
+        {
+            isAnyEnemyAlive = true;
+            break;
+        }
     }
 
-    // 次の小敵を出現させる
-    if (m_enemy.IsDead() && m_defeatedEnemyCount < MAX_ENEMY_COUNT)
+    // 全ての敵を倒したら次のWaveまで5秒待機
+    if (!isAnyEnemyAlive && !m_isWaveWaiting)
     {
-        m_enemy.Init(Vector3(0.0f, 0.0f, 200.0f));
+        m_isWaveWaiting = true;
+        m_waveWaitTimer = 150; 
     }
+
 
 
     // 海面モデルの更新
@@ -825,12 +1005,19 @@ void Game::Render(RenderContext& rc)
 
     m_bullets.Render(rc);
 
-    m_enemy.Render(rc);
-
-    // 敵が攻撃予告中なら赤ラインを描画
-    if (m_enemy.IsWarning() && !m_enemy.IsDead())
+    // 出現中の敵を描画
+    for (int i = 0; i < MAX_ENEMIES; i++)
     {
-        m_warningLine.Draw(rc);
+        if (!m_enemies[i].IsActive())
+            continue;
+
+        m_enemies[i].Render(rc);
+
+        // 攻撃予告中なら赤ラインを描画
+        if (m_enemies[i].IsWarning() && !m_enemies[i].IsDead())
+        {
+            m_warningLines[i].Draw(rc);
+        }
     }
 
     m_reticle.Draw(rc);

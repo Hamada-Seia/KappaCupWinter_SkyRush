@@ -61,11 +61,26 @@ private:
     // 自機のエンジン噴射エフェクト
     EffectEmitter* m_engineEffect = nullptr;
 
+    // 爆発エフェクト
+    EffectEmitter* m_explosionEffect = nullptr;
+
     //PlayerのHP
     PlayerHP m_playerHP;
 
-    //Enemy
-    Enemy m_enemy;
+    // 敵の最大管理数
+    static const int MAX_ENEMIES = 10;
+
+    // 敵の管理
+    Enemy m_enemies[MAX_ENEMIES];
+
+    // 現在のWave（1～5）
+    int m_currentWave = 1;
+
+    // 次のWaveまでの待機時間
+    int m_waveWaitTimer = 0;
+
+    // Wave間の待機中か
+    bool m_isWaveWaiting = false;
 
     // UI表示
     nsK2Engine::SpriteRender m_reticle;
@@ -97,7 +112,7 @@ private:
     nsK2Engine::SpriteRender m_gameOverUI;
 
     // 小敵の攻撃予告ライン
-    nsK2Engine::SpriteRender m_warningLine;
+    nsK2Engine::SpriteRender m_warningLines[MAX_ENEMIES];
 
     // ゲームの進行状態
     GameState m_gameState = GameState::Title;

@@ -5,7 +5,7 @@
 class Enemy
 {
 public:
-    void Init(const Vector3& pos);
+    void Init(const Vector3& pos, bool isMidBoss = false);
     void Update(const Vector3& playerPos, const Vector3& playerForward);
     void Render(RenderContext& rc);
 
@@ -34,6 +34,12 @@ public:
 
     // 敵の回転を取得
     Quaternion GetRotation() const;
+
+    // 敵が出現中か
+    bool IsActive() const;
+
+    // 敵の出現状態を変更
+    void SetActive(bool active);
 
 private:
     ModelRender m_modelRender;
@@ -68,7 +74,13 @@ private:
     bool m_chargeStarted = false;
 
     //小敵のHP
-    int m_maxHP = 30;
-    int m_hp = 30;
+    int m_maxHP = 90;
+    int m_hp = 90;
+
+    // 敵が出現中か
+    bool m_isActive = false;
+
+    // 中ボスかどうか
+    bool m_isMidBoss = false;
 };
 

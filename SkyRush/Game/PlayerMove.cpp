@@ -26,12 +26,8 @@ void PlayerMove::Update()
         // 左スティック左右で横移動
         moveX += g_pad[0]->GetLStickXF();
 
-        // LB・RBで上下移動
-        if (g_pad[0]->IsPress(enButtonLB1))
-            moveY -= 1.0f;
-
-        if (g_pad[0]->IsPress(enButtonRB1))
-            moveY += 1.0f;
+        // 左スティック上下で縦移動
+        moveY += g_pad[0]->GetLStickYF();
     }
 
     // キーボード操作
@@ -48,8 +44,8 @@ void PlayerMove::Update()
     if (moveY < -1.0f) moveY = -1.0f;
 
     // 自機の左右・上下の移動量
-    m_velocity.x = moveX * 5.0f;
-    m_velocity.y = moveY * 5.0f;
+    m_velocity.x = moveX * 1.5f;
+    m_velocity.y = moveY * 1.5f;
     m_velocity.z = 0.0f;
 
     // 移動量を反映
