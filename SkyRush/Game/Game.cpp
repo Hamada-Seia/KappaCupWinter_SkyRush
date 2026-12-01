@@ -46,11 +46,11 @@ bool Game::Start()
 
     // 1枚目
     m_seaRender.SetScale(Vector3(75.0f, 1.0f, 75.0f));
-    m_seaRender.SetPosition(0.0f, -5.0f, 0.0f);
+    m_seaRender.SetPosition(0.0f, -30.0f, 0.0f);
 
     // 2枚目を1枚目の前方に配置
     m_seaRender2.SetScale(Vector3(75.0f, 1.0f, 75.0f));
-    m_seaRender2.SetPosition(0.0f, -5.0f, SEA_LENGTH);
+    m_seaRender2.SetPosition(0.0f, -30.0f, SEA_LENGTH);
 
     // レティクル
     m_reticle.Init("Assets/modelData/rtkr_green.DDS", 110.0f, 90.0f);
@@ -363,24 +363,59 @@ void Game::Update()
     );
 
     // 自機と敵の接触判定
-    if (!m_enemy.IsDead() && !m_playerHP.IsDead())
+    if (!m_enemy.IsDead() &&
+        !m_playerHP.IsDead() &&
+        m_enemy.IsCharging() &&
+        !m_enemy.HasDamaged())
     {
         Vector3 playerPos = m_playerMove.GetPosition();
         Vector3 enemyPos = m_enemy.GetPosition();
 
-        Vector3 diff = playerPos - enemyPos;
+        // 自機の前方・右方向
+        Vector3 playerForward = m_playerMove.GetForward();
+        Vector3 playerRight = m_playerMove.GetRight();
 
-        if (diff.Length() < 100.0f && !m_enemy.HasDamaged())
+        // 判定球の中心位置
+        Vector3 playerHit[3];
+        playerHit[0] = playerPos;
+        playerHit[1] = playerPos + playerRight * 18.0f;
+        playerHit[2] = playerPos - playerRight * 18.0f;
+
+        Vector3 enemyHit[3];
+        enemyHit[0] = enemyPos;
+        enemyHit[1] = enemyPos + Vector3(18.0f, 0.0f, 0.0f);
+        enemyHit[2] = enemyPos - Vector3(18.0f, 0.0f, 0.0f);
+
+        const float PLAYER_RADIUS = 12.0f;
+        const float ENEMY_RADIUS = 12.0f;
+
+        bool isHit = false;
+
+        for (int i = 0; i < 3; i++)
         {
-            // 自機にダメージを1回与える
+            for (int j = 0; j < 3; j++)
+            {
+                Vector3 diff = playerHit[i] - enemyHit[j];
+
+                if (diff.Length() < PLAYER_RADIUS + ENEMY_RADIUS)
+                {
+                    isHit = true;
+                    break;
+                }
+            }
+
+            if (isHit)
+                break;
+        }
+
+        if (isHit)
+        {
             m_playerHP.Damage(50);
 
-            // 接触ダメージ音を再生
             auto soundSource = NewGO<SoundSource>(0);
             soundSource->Init(4);
             soundSource->Play(false);
 
-            // この突進では再びダメージを与えない
             m_enemy.SetHasDamaged(true);
         }
     }
@@ -469,6 +504,31 @@ void Game::Update()
     // 固定カメラの向きを取得
     Vector3 cameraForward = g_camera3D->GetForward();
 
+    // 右スティックで照準を移動
+    if (g_pad[0] != nullptr)
+    {
+        float aimMoveX = g_pad[0]->GetRStickXF();
+        float aimMoveY = g_pad[0]->GetRStickYF();
+
+        // スティックの微小な入力を無視
+        if (fabsf(aimMoveX) < 0.2f)
+            aimMoveX = 0.0f;
+
+        if (fabsf(aimMoveY) < 0.2f)
+            aimMoveY = 0.0f;
+
+        // 照準を移動
+        m_aimX += aimMoveX * 8.0f;
+        m_aimY += aimMoveY * 8.0f;
+    }
+
+    // 画面外には出さない
+    if (m_aimX > 785.0f) m_aimX = 785.0f;
+    if (m_aimX < -785.0f) m_aimX = -785.0f;
+
+    if (m_aimY > 390.0f) m_aimY = 390.0f;
+    if (m_aimY < -390.0f) m_aimY = -390.0f;
+
     // 固定カメラから敵への方向
     Vector3 toEnemy =
         m_enemy.GetPosition() - g_camera3D->GetPosition();
@@ -488,20 +548,23 @@ void Game::Update()
         enemyScreenPos.y >= -150.0f &&
         enemyScreenPos.y <= 150.0f;
 
-    if (isLockedOn)
-    {
-        // 敵がABの範囲内
-        m_reticle.SetPosition(Vector3(
-            enemyScreenPos.x,
-            enemyScreenPos.y,
-            0.0f
-        ));
-    }
-    else
-    {
-        // 敵がABの外にいる
-        m_reticle.SetPosition(Vector3(0.0f, 0.0f, 0.0f));
-    }
+    // レティクルをABの中心に合わせる
+    m_reticle.SetPosition(Vector3(m_aimX, m_aimY, 0.0f));
+
+    //if (isLockedOn)
+    //{
+    //    // 敵がABの範囲内
+    //    m_reticle.SetPosition(Vector3(
+    //        enemyScreenPos.x,
+    //        enemyScreenPos.y,
+    //        0.0f
+    //    ));
+    //}
+    //else
+    //{
+    //    // 敵がABの外にいる
+    //    m_reticle.SetPosition(Vector3(0.0f, 0.0f, 0.0f));
+    //}
 
     // オーバーヒート中の処理
     if (m_isOverheated)
@@ -561,18 +624,52 @@ void Game::Update()
             // 左右の砲門の位置関係
             Vector3 right = m_playerMove.GetRight();
 
-            // 狙う場所
-            Vector3 aimTarget;
+            // レティクルの画面座標を取得
+            float halfW = g_graphicsEngine->GetFrameBufferWidth() * 0.5f;
+            float halfH = g_graphicsEngine->GetFrameBufferHeight() * 0.5f;
 
-            if (isLockedOn)
-            {
-                aimTarget = enemyAimPos;
-            }
-            else
-            {
-                aimTarget = g_camera3D->GetPosition()
-                    + g_camera3D->GetForward() * 1000.0f;
-            }
+            // 画面座標を正規化座標に変換
+            float screenX = m_aimX / halfW;
+            float screenY = m_aimY / halfH;
+
+            // 画面の手前側と奥側の座標を作る
+            Vector4 nearPos;
+            nearPos.Set(screenX, screenY, 0.0f, 1.0f);
+
+            Vector4 farPos;
+            farPos.Set(screenX, screenY, 1.0f, 1.0f);
+
+            // 逆行列でワールド座標に変換
+            const Matrix& invMatrix =
+                g_camera3D->GetViewProjectionMatrixInv();
+
+            invMatrix.Apply(nearPos);
+            invMatrix.Apply(farPos);
+
+            // 透視除算
+            nearPos.x /= nearPos.w;
+            nearPos.y /= nearPos.w;
+            nearPos.z /= nearPos.w;
+
+            farPos.x /= farPos.w;
+            farPos.y /= farPos.w;
+            farPos.z /= farPos.w;
+
+            // 3D空間での照準方向を計算
+            Vector3 aimDirection(
+                farPos.x - nearPos.x,
+                farPos.y - nearPos.y,
+                farPos.z - nearPos.z
+            );
+
+            aimDirection.Normalize();
+
+            // 弾の狙い先
+            Vector3 aimTarget(
+                nearPos.x + aimDirection.x * 1000.0f,
+                nearPos.y + aimDirection.y * 1000.0f,
+                nearPos.z + aimDirection.z * 1000.0f
+            );
 
             // 弾を発射
             m_bullets.Shot(
@@ -606,8 +703,8 @@ void Game::Update()
         }
 
 
-        // エイムボックスを少し左へ
-        m_ab.SetPosition(Vector3(-10.0f, 0.0f, 0.0f));
+        // エイムボックスを照準位置に合わせる
+        m_ab.SetPosition(Vector3(m_aimX, m_aimY, 0.0f));
         m_ab.Update();
 
         // UIの更新
@@ -679,12 +776,12 @@ void Game::Update()
 
     // 1枚目の位置
     m_seaRender.SetPosition(
-        0.0f, -5.0f, m_seaScrollZ
+        0.0f, -30.0f, m_seaScrollZ
     );
 
     // 2枚目の位置
     m_seaRender2.SetPosition(
-        0.0f, -5.0f, m_seaScrollZ + 10275.225f
+        0.0f, -30.0f, m_seaScrollZ + 10275.225f
     );
 
     // 海面を更新

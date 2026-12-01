@@ -29,6 +29,12 @@ public:
     bool HasDamaged() const;
     void SetHasDamaged(bool hasDamaged);
 
+    // 突進中か確認
+    bool IsCharging() const;
+
+    // 敵の回転を取得
+    Quaternion GetRotation() const;
+
 private:
     ModelRender m_modelRender;
     Vector3 m_pos;

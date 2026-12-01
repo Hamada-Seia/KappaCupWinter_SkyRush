@@ -10,8 +10,8 @@ using namespace nsK2EngineLow;
 void Enemy::Init(const Vector3& pos)
 {
     m_modelRender.Init("Assets/modelData/NormalEnemy.tkm");
-    // 敵モデルを2倍に拡大
-    m_modelRender.SetScale(Vector3(1.0f, 1.0f, 1.0f));
+    // 敵モデルの大きさ
+    m_modelRender.SetScale(Vector3(1.25f, 1.25f, 1.25f));
 
     m_pos = pos;
 
@@ -219,4 +219,18 @@ bool Enemy::IsWarning() const
 Vector3 Enemy::GetSavedPlayerPos() const
 {
     return m_savedPlayerPos;
+}
+
+// 突進中か確認
+bool Enemy::IsCharging() const
+{
+    return m_isCharging;
+}
+
+// 敵の回転を取得
+Quaternion Enemy::GetRotation() const
+{
+    Quaternion rot;
+    rot.SetRotationDegY(180.0f);
+    return rot;
 }

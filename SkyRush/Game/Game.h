@@ -71,6 +71,10 @@ private:
     nsK2Engine::SpriteRender m_reticle;
     nsK2Engine::SpriteRender m_ab;
 
+    // 照準の画面上の位置
+    float m_aimX = -10.0f;
+    float m_aimY = 0.0f;
+
     // HP表示
     nsK2Engine::SpriteRender m_hpBase;
     nsK2Engine::SpriteRender m_hpGauge;

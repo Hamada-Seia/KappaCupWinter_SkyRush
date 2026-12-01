@@ -55,9 +55,8 @@ void PlayerMove::Update()
     // 移動量を反映
     m_pos += m_velocity;
 
-    // 画面外に出ないように移動範囲を制限（仮）
-    const float MOVE_LIMIT_X = 100.0f;
-    const float MOVE_LIMIT_Y = 60.0f;
+    // 自機の移動範囲
+    const float MOVE_LIMIT_X = 75.0f;
 
     if (m_pos.x > MOVE_LIMIT_X)
         m_pos.x = MOVE_LIMIT_X;
@@ -65,11 +64,11 @@ void PlayerMove::Update()
     if (m_pos.x < -MOVE_LIMIT_X)
         m_pos.x = -MOVE_LIMIT_X;
 
-    if (m_pos.y > MOVE_LIMIT_Y)
-        m_pos.y = MOVE_LIMIT_Y;
+    if (m_pos.y > 75.0f)
+        m_pos.y = 75.0f;
 
-    if (m_pos.y < -MOVE_LIMIT_Y)
-        m_pos.y = -MOVE_LIMIT_Y;
+    if (m_pos.y < -15.0f)
+        m_pos.y = -15.0f;
 
     // 機首の向きは常に前方
     m_yawAngle = 0.0f;

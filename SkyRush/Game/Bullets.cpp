@@ -10,13 +10,18 @@ void Bullets::Init()
     for (int i = 0; i < MAX_BULLETS; i++)
     {
         m_bulletRender[i].Init("Assets/modelData/YB.tkm");
+
+        // 弾のサイズを縮小
+        m_bulletRender[i].SetScale(
+            Vector3(0.75f, 0.75f, 0.75f)
+        );
+
         m_bulletActive[i] = false;
     }
 }
 
+
 // 弾の発射
-
-
 void Bullets::Shot(
     const Vector3& pos,
     const Vector3& aimTarget,
@@ -25,36 +30,31 @@ void Bullets::Shot(
     const Vector3& velocity,
     float yawAngle)
 {
-    for (int shot = 0; shot < 2; shot++) {
-        int i = (m_nextBullet + shot) % MAX_BULLETS;
+    // 次に使用する弾を1発だけ取得
+    int i = m_nextBullet;
 
-        // 機体の前方へ移動してから左右の銃口位置を設定
-        m_bulletPos[i] = pos + forward * 25.0f;
+    // 機体中央から前方へ発射
+    m_bulletPos[i] = pos + forward * 25.0f;
 
-        if (shot == 0)
-            m_bulletPos[i] -= right * 6.0f;
-        else
-            m_bulletPos[i] += right * 6.0f;
+    // 照準点に向かって飛ばす
+    m_bulletDir[i] = aimTarget - m_bulletPos[i];
+    m_bulletDir[i].Normalize();
 
-        // それぞれの銃口から同じ照準点へ向かう
-        m_bulletDir[i] = aimTarget - m_bulletPos[i];
-        m_bulletDir[i].Normalize();
-        m_bulletInheritedVelocity[i] = velocity;
- 
-        m_bulletActive[i] = true;
-        m_bulletLife[i] = 60;
-        m_bulletRender[i].SetPosition(m_bulletPos[i]);
+    m_bulletInheritedVelocity[i] = velocity;
 
-        Quaternion bulletRot;
-        bulletRot.SetRotationDegY(yawAngle);
-        m_bulletRender[i].SetRotation(bulletRot);
-    }
+    m_bulletActive[i] = true;
+    m_bulletLife[i] = 60;
 
+    m_bulletRender[i].SetPosition(m_bulletPos[i]);
 
+    Quaternion bulletRot;
+    bulletRot.SetRotationDegY(yawAngle);
+    m_bulletRender[i].SetRotation(bulletRot);
 
-    m_nextBullet = (m_nextBullet + 2) % MAX_BULLETS;
-
+    // 次の弾へ
+    m_nextBullet = (m_nextBullet + 1) % MAX_BULLETS;
 }
+
 
 
 
@@ -66,8 +66,7 @@ void Bullets::Update()
         if (!m_bulletActive[i])
             continue;
 
-        Vector3 bulletMove =
-            m_bulletDir[i] * 30.0f + m_bulletInheritedVelocity[i];
+        Vector3 bulletMove = m_bulletDir[i] * 30.0f;
 
         m_bulletPos[i] += bulletMove;
 
