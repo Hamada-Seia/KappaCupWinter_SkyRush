@@ -14,6 +14,9 @@ public:
     Vector3 GetPosition() const;
     bool IsDead() const;
 
+    // 中ボスかどうか取得
+    bool IsMidBoss() const;
+
     void SetPosition(const Vector3& pos);
 
     // 突進を開始した瞬間か確認する
@@ -29,8 +32,20 @@ public:
     bool HasDamaged() const;
     void SetHasDamaged(bool hasDamaged);
 
+    // ビームでダメージを与えたか確認
+    bool HasBeamDamaged() const;
+
+    // ビームのダメージ判定を変更
+    void SetBeamHasDamaged(bool hasDamaged);
+
     // 突進中か確認
     bool IsCharging() const;
+
+    // ビーム発射中か確認
+    bool IsFiringBeam() const;
+
+    // ビームの発射方向を取得
+    Vector3 GetBeamDirection() const;
 
     // 敵の回転を取得
     Quaternion GetRotation() const;
@@ -42,7 +57,16 @@ public:
     void SetActive(bool active);
 
 private:
-    ModelRender m_modelRender;
+    // 小敵用モデル
+    ModelRender m_smallModelRender;
+
+    // 中ボス用モデル
+    ModelRender m_midBossModelRender;
+
+    // モデルを初期化済みか
+    bool m_isSmallModelInitialized = false;
+    bool m_isMidBossModelInitialized = false;
+
     Vector3 m_pos;
 
     // 敵が最初に出現した位置（帰還先）
@@ -82,5 +106,15 @@ private:
 
     // 中ボスかどうか
     bool m_isMidBoss = false;
+
+    // 中ボスのビーム攻撃
+    bool m_isFiringBeam = false;  // ビーム発射中か
+    int m_beamTimer = 0;          // ビームの表示時間
+
+    // ビームの発射方向
+    Vector3 m_beamDirection;
+
+    // ビーム攻撃ですでにダメージを与えたか
+    bool m_beamHasDamaged = false;
 };
 

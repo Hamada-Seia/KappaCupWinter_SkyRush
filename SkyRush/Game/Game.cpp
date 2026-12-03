@@ -36,6 +36,21 @@ bool Game::Start()
     // 敵撃破エフェクトを登録
     EffectEngine::GetInstance()->ResistEffect(1, u"Assets/effect/Explo160.efkefc");
 
+    // 中ボスのビームエフェクトを登録
+    EffectEngine::GetInstance()->ResistEffect(2, u"Assets/effect/Midbeam.efkefc");
+
+    // 中ボスのビームエフェクトを初期化
+    for (int i = 0; i < MAX_ENEMIES; i++)
+    {
+        m_midBossBeamEffects[i] = nullptr;
+    }
+
+    // ビーム発射状態を初期化
+    for (int i = 0; i < MAX_ENEMIES; i++)
+    {
+        m_wasFiringBeam[i] = false;
+    }
+
     // 射撃音
     g_soundEngine->ResistWaveFileBank(0, "Assets/Shader/sound/Shot.wav");
     // 敵撃破音
@@ -43,8 +58,21 @@ bool Game::Start()
 
     // 自機のエンジン音
     g_soundEngine->ResistWaveFileBank(3, "Assets/Shader/Sound/Engine.wav");
+    
     // 敵の突進音
     g_soundEngine->ResistWaveFileBank(4, "Assets/Shader/Sound/EneAtta.wav");
+
+    // Wave開始音
+    g_soundEngine->ResistWaveFileBank(5, "Assets/Shader/Sound/Wave.wav");
+
+    // Wave Clear音
+    g_soundEngine->ResistWaveFileBank(6, "Assets/Shader/Sound/WaveClear.wav");
+
+    // 中ボスのビーム音
+    g_soundEngine->ResistWaveFileBank(7, "Assets/Shader/Sound/Midbeam.wav");
+
+    // ビーム被弾音
+    g_soundEngine->ResistWaveFileBank(8, "Assets/Shader/Sound/Hitbeam.wav");
 
     //戦闘機
     m_modelRender.Init("Assets/modelData/fighter.tkm");
@@ -63,11 +91,11 @@ bool Game::Start()
 
     // 1枚目
     m_seaRender.SetScale(Vector3(75.0f, 1.0f, 75.0f));
-    m_seaRender.SetPosition(0.0f, -60.0f, 0.0f);
+    m_seaRender.SetPosition(0.0f, -100.0f, 0.0f);
 
     // 2枚目を1枚目の前方に配置
     m_seaRender2.SetScale(Vector3(75.0f, 1.0f, 75.0f));
-    m_seaRender2.SetPosition(0.0f, -60.0f, SEA_LENGTH);
+    m_seaRender2.SetPosition(0.0f, -100.0f, SEA_LENGTH);
 
     // レティクル
     m_reticle.Init("Assets/modelData/rtkr_green.DDS", 110.0f, 90.0f);
@@ -75,10 +103,28 @@ bool Game::Start()
     // エイムボックス
     m_ab.Init("Assets/modelData/ab_green.DDS", 350.0f, 300.0f);
 
-    // 画面
+    // タイトル等の画面
     m_titleUI.Init("Assets/modelData/Title.DDS", 1920.0f, 1080.0f);
     m_clearUI.Init("Assets/modelData/GameClear.DDS", 1920.0f, 1080.0f);
     m_gameOverUI.Init("Assets/modelData/GameOver.DDS", 1920.0f, 1080.0f);
+
+    // クリア画面のスコア表示を初期化
+    m_scoreText.SetPosition(Vector3(-300.0f, 100.0f, 0.0f));
+    m_scoreText.SetScale(1.5f);
+
+    m_timeBonusText.SetPosition(Vector3(-300.0f, 0.0f, 0.0f));
+    m_timeBonusText.SetScale(1.2f);
+
+    // クリア画面の経過時間表示を初期化
+    m_elapsedTimeText.SetPosition(Vector3(-300.0f, -100.0f, 0.0f));
+    m_elapsedTimeText.SetScale(1.2f);
+
+    // ゲームオーバー切り替え待ちを初期化
+    m_isGameOverPending = false;
+
+    // フェード用の黒い画面
+    m_fadeSprite.Init("Assets/modelData/BlackGamen.DDS", 1920.0f, 1080.0f);
+    m_fadeSprite.SetMulColor(Vector4(0.0f, 0.0f, 0.0f, 0.0f));
 
     // 小敵の攻撃予告ラインを初期化
     for (int i = 0; i < MAX_ENEMIES; i++)
@@ -187,6 +233,17 @@ bool Game::Start()
     //PlayerHPの初期化
     m_playerHP.Init();
 
+    // Wave表示の初期化
+    m_waveText.SetText(L"");
+    m_waveText.SetPosition(-200.0f, 250.0f, 0.0f);
+    m_waveText.SetScale(3.0f);
+    m_waveText.SetColor(1.0f, 0.0f, 0.0f, 1.0f);
+
+    // ゲーム開始待ちにする
+    m_waveState = WaveState::GameStartWait;
+    m_waveDisplayTimer = 0;
+    m_gameStartTimer = 0;
+
     // 敵の初期化
     for (int i = 0; i < MAX_ENEMIES; i++)
     {
@@ -199,10 +256,6 @@ bool Game::Start()
     m_isWaveWaiting = false;
     m_defeatedEnemyCount = 0;
 
-    // Wave1：小敵1体
-    m_enemies[0].Init(MakeRandomEnemyPosition(150.0f));
-
-
 
     // 自機のエンジン音源を作成
     m_engineSound = NewGO<SoundSource>(0);
@@ -210,6 +263,11 @@ bool Game::Start()
 
     // エンジン音の音量
     m_engineSound->SetVolume(1.6f);
+
+    // タイマー・スコアを初期化
+    m_elapsedTime = 0.0f;
+    m_killScore = 0;
+    m_timeBonus = 30000;
 
 
 
@@ -220,6 +278,45 @@ void Game::Update()
 
 
 {
+    // フェードイン・アウトの更新
+    if (m_fadeState == FadeState::FadeIn)
+    {
+        m_fadeAlpha -= m_fadeSpeed;
+
+        if (m_fadeAlpha <= 0.0f)
+        {
+            m_fadeAlpha = 0.0f;
+            m_fadeState = FadeState::None;
+        }
+    }
+    else if (m_fadeState == FadeState::FadeOut)
+    {
+        m_fadeAlpha += m_fadeSpeed;
+
+        if (m_fadeAlpha >= 1.0f)
+        {
+            m_fadeAlpha = 1.0f;
+
+            if (m_isGameOverPending)
+            {
+                // 暗転完了後にゲームオーバー画面へ切り替え
+                m_isGameOverPending = false;
+                m_gameState = GameState::GameOver;
+                m_fadeState = FadeState::FadeIn;
+            }
+            else
+            {
+                m_fadeState = FadeState::None;
+            }
+        }
+    }
+
+    // ゲームオーバーへのフェード中はゲーム処理を止める
+    if (m_isGameOverPending)
+    {
+        return;
+    }
+
     // タイトル画面
     if (m_gameState == GameState::Title)
     {
@@ -253,7 +350,12 @@ void Game::Update()
             m_isWaveWaiting = false;
             m_defeatedEnemyCount = 0;
 
-            m_enemies[0].Init(MakeRandomEnemyPosition(150.0f));
+            // ゲーム開始後の待機
+            m_waveText.SetText(L"");
+            m_waveState = WaveState::GameStartWait;
+            m_gameStartTimer = 60; // 約2秒待機
+
+            // Wave1の敵はまだ出現させない
 
             m_defeatedEnemyCount = 0;
             m_shotCoolTime = 0;
@@ -263,8 +365,12 @@ void Game::Update()
             m_isOverheated = false;
             m_overheatTimer = 0;
 
-            // エンジン音をループ再生
             m_engineSound->Play(true);
+
+            // フェードイン開始
+            m_fadeAlpha = 1.0f;
+            m_fadeState = FadeState::FadeIn;
+
             m_gameState = GameState::Playing;
         }
 
@@ -327,7 +433,12 @@ void Game::Update()
     if (m_playerHP.IsDead())
     {
         m_engineSound->Stop();
-        m_gameState = GameState::GameOver;
+
+        // フェードアウト開始
+        m_fadeAlpha = 0.0f;
+        m_fadeState = FadeState::FadeOut;
+
+        m_isGameOverPending = true;
         return;
     }
 
@@ -397,6 +508,17 @@ void Game::Update()
         m_playerMove.Update();
     }
 
+    // 経過時間を計測
+    m_elapsedTime += g_gameTime->GetFrameDeltaTime();
+
+    // 1秒ごとに50点減少
+    m_timeBonus = 30000 - (int)(m_elapsedTime * 50.0f);
+
+    // 0点未満にならないようにする
+    if (m_timeBonus < 0)
+    {
+        m_timeBonus = 0;
+    }
 
     // 出現中の敵を更新
     for (int i = 0; i < MAX_ENEMIES; i++)
@@ -410,74 +532,197 @@ void Game::Update()
         );
     }
 
-    // Wave間の待機処理
-    if (m_isWaveWaiting)
+    // 中ボスのビームエフェクトを管理
+    for (int i = 0; i < MAX_ENEMIES; i++)
     {
-        m_waveWaitTimer--;
 
-        // 5秒経過したら次のWaveへ
-        if (m_waveWaitTimer <= 0)
+        // ビームを撃ち始めた瞬間だけ音を鳴らす
+        if (m_enemies[i].IsActive() &&
+            m_enemies[i].IsFiringBeam() &&
+            !m_wasFiringBeam[i])
         {
-            m_isWaveWaiting = false;
-            m_currentWave++;
-            m_defeatedEnemyCount = 0;
+            auto soundSource = NewGO<SoundSource>(0);
+            soundSource->Init(7);
+            soundSource->Play(false);
+        }
 
-            // 前のWaveの敵を全員非出現にする
+        // 現在のビーム発射状態を保存
+        m_wasFiringBeam[i] =
+            m_enemies[i].IsActive() && m_enemies[i].IsFiringBeam();
+
+        // ビーム発射中ならエフェクトを再生
+        if (m_enemies[i].IsActive() &&
+            !m_enemies[i].IsDead() &&
+            m_enemies[i].IsFiringBeam())
+        {
+            // エフェクトがまだなければ生成
+            if (m_midBossBeamEffects[i] == nullptr)
+            {
+                m_midBossBeamEffects[i] = NewGO<EffectEmitter>(0);
+                m_midBossBeamEffects[i]->Init(2);
+                m_midBossBeamEffects[i]->SetScale(
+                    Vector3(20.0f, 20.0f, 20.0f)
+                );
+                m_midBossBeamEffects[i]->SetPosition(
+                    m_enemies[i].GetPosition()
+                );
+
+                // ビームの発射方向を取得
+                Vector3 beamDir = m_enemies[i].GetBeamDirection();
+
+                // ビームの向きに合わせて回転
+                Quaternion beamRotation;
+                beamRotation.SetRotation(Vector3::Front, beamDir);
+                m_midBossBeamEffects[i]->SetRotation(beamRotation);
+
+                m_midBossBeamEffects[i]->Play();
+            }
+
+            //// ビーム発射中は位置と向きを更新
+            //if (m_midBossBeamEffects[i] != nullptr)
+            //{
+            //    m_midBossBeamEffects[i]->SetPosition(
+            //        m_enemies[i].GetPosition()
+            //    );
+
+            //    Vector3 beamDir = m_enemies[i].GetBeamDirection();
+
+            //    Quaternion beamRotation;
+            //    beamRotation.SetRotationY(
+            //        atan2f(beamDir.x, beamDir.z)
+            //    );
+
+            //    m_midBossBeamEffects[i]->SetRotation(beamRotation);
+            //}
+
+        }
+
+        // ビームが終了したらエフェクトを削除
+        else
+        {
+            if (m_midBossBeamEffects[i] != nullptr)
+            {
+                m_midBossBeamEffects[i]->Stop();
+                DeleteGO(m_midBossBeamEffects[i]);
+                m_midBossBeamEffects[i] = nullptr;
+            }
+        }
+    }
+
+    // Wave演出の管理
+    if (m_waveState == WaveState::GameStartWait)
+    {
+        m_gameStartTimer--;
+
+        // 約2秒経過したらWave1を表示
+        if (m_gameStartTimer <= 0)
+        {
+            m_waveText.SetText(L"WAVE 01");
+            m_waveState = WaveState::StartDisplay;
+            m_waveDisplayTimer = 60;
+
+            // Wave開始音
+            auto waveSound = NewGO<SoundSource>(0);
+            waveSound->Init(5);
+            waveSound->Play(false);
+        }
+    }
+    else if (m_waveState == WaveState::ClearDisplay)
+    {
+        m_waveDisplayTimer--;
+
+        if (m_waveDisplayTimer <= 0)
+        {
+            m_waveText.SetText(L"");
+            m_waveState = WaveState::Waiting;
+            m_waveDisplayTimer = 90;
+        }
+    }
+    else if (m_waveState == WaveState::Waiting)
+    {
+        m_waveDisplayTimer--;
+
+        if (m_waveDisplayTimer <= 0)
+        {
+            m_currentWave++;
+
+            // 次のWaveの敵を全員非出現にする
             for (int i = 0; i < MAX_ENEMIES; i++)
             {
                 m_enemies[i].SetActive(false);
             }
 
-            // 次のWaveの敵を出現させる
+            // 次のWave開始表示
+            wchar_t waveText[32];
+            swprintf_s(waveText, L"WAVE %02d", m_currentWave);
+            m_waveText.SetText(waveText);
+            m_waveText.SetColor(1.0f, 0.0f, 0.0f, 1.0f);
+
+            // Wave開始音
+            auto waveSound = NewGO<SoundSource>(0);
+            waveSound->Init(5);
+            waveSound->Play(false);
+
+            m_waveState = WaveState::StartDisplay;
+            m_waveDisplayTimer = 60;
+        }
+    }
+    else if (m_waveState == WaveState::StartDisplay)
+    {
+        m_waveDisplayTimer--;
+
+        if (m_waveDisplayTimer <= 0)
+        {
+            m_waveText.SetText(L"");
+
+            // 表示終了後に次のWaveの敵を出現させる
             switch (m_currentWave)
             {
-            case 2:
-                // Wave2：小敵6体
-                for (int i = 0; i < 6; i++)
+            case 1:
+                // 小敵を2体出現
+                for (int i = 0; i < 2; i++)
                 {
-                    m_enemies[i].Init(
-                        MakeRandomEnemyPosition(150.0f),
-                        false
-                    );
+                    m_enemies[i].Init(MakeRandomEnemyPosition(150.0f));
+                }
+                break;
+
+            case 2:
+                // 小敵を4体出現
+                for (int i = 0; i < 4; i++)
+                {
+                    m_enemies[i].Init(MakeRandomEnemyPosition(150.0f));
                 }
                 break;
 
             case 3:
-                // Wave3：小敵4体
-                for (int i = 0; i < 4; i++)
+                // 小敵を3体出現
+                for (int i = 0; i < 3; i++)
                 {
-                    m_enemies[i].Init(
-                        MakeRandomEnemyPosition(150.0f),
-                        false
-                    );
+                    m_enemies[i].Init(MakeRandomEnemyPosition(150.0f));
                 }
 
-                // 中ボス2体
-                for (int i = 4; i < 6; i++)
-                {
-                    m_enemies[i].Init(
-                        MakeRandomEnemyPosition(150.0f),
-                        true
-                    );
-                }
+                // 中ボスを1体出現
+                m_enemies[3].Init(MakeRandomEnemyPosition(150.0f), true);
                 break;
 
             case 4:
-                // Wave4：中ボス6体
-                for (int i = 0; i < 6; i++)
+                // 中ボスを3体出現
+                for (int i = 0; i < 3; i++)
                 {
-                    m_enemies[i].Init(
-                        MakeRandomEnemyPosition(150.0f),
-                        true
-                    );
+                    m_enemies[i].Init(MakeRandomEnemyPosition(150.0f), true);
                 }
+
+                // 小敵を1体出現
+                m_enemies[3].Init(MakeRandomEnemyPosition(150.0f));
                 break;
 
             case 5:
-                // Wave5：大ボス
-                // ※大ボス実装時に追加
+                // 大ボスは後で実装
                 break;
             }
+
+            m_waveState = WaveState::Battle;
+            m_isWaveWaiting = false;
         }
     }
 
@@ -509,8 +754,8 @@ void Game::Update()
         enemyHit[1] = enemyPos + Vector3(18.0f, 0.0f, 0.0f);
         enemyHit[2] = enemyPos - Vector3(18.0f, 0.0f, 0.0f);
 
-        const float PLAYER_RADIUS = 12.0f;
-        const float ENEMY_RADIUS = 12.0f;
+        const float PLAYER_RADIUS = 8.0f;
+        const float ENEMY_RADIUS = 8.0f;
 
         bool isHit = false;
 
@@ -533,13 +778,81 @@ void Game::Update()
 
         if (isHit)
         {
-            m_playerHP.Damage(50);
+            m_playerHP.Damage(25);
 
             auto soundSource = NewGO<SoundSource>(0);
             soundSource->Init(4);
             soundSource->Play(false);
 
             m_enemies[i].SetHasDamaged(true);
+        }
+    }
+
+    // 中ボスのビーム当たり判定
+    for (int i = 0; i < MAX_ENEMIES; i++)
+    {
+        if (!m_enemies[i].IsActive() ||
+            m_enemies[i].IsDead() ||
+            m_playerHP.IsDead() ||
+            !m_enemies[i].IsFiringBeam() ||
+            m_enemies[i].HasBeamDamaged())
+        {
+            continue;
+        }
+
+        Vector3 enemyPos = m_enemies[i].GetPosition();
+        Vector3 beamDir = m_enemies[i].GetBeamDirection();
+
+        Vector3 playerPos = m_playerMove.GetPosition();
+        Vector3 playerRight = m_playerMove.GetRight();
+
+        // 機体の中心・左右の翼の判定位置
+        Vector3 playerHit[3];
+        playerHit[0] = playerPos;
+        playerHit[1] = playerPos + playerRight * 18.0f;
+        playerHit[2] = playerPos - playerRight * 18.0f;
+
+        // ビームが自機に当たったか
+        bool isBeamHit = false;
+
+        for (int j = 0; j < 3; j++)
+        {
+            // 敵から判定位置までのベクトル
+            Vector3 toPlayer = playerHit[j] - enemyPos;
+
+            // ビーム方向への距離
+            float beamDistance =
+                toPlayer.x * beamDir.x +
+                toPlayer.y * beamDir.y +
+                toPlayer.z * beamDir.z;
+
+            // ビーム上の最も近い位置
+            Vector3 closestPoint =
+                enemyPos + beamDir * beamDistance;
+
+            // 判定位置とビームの距離
+            Vector3 diff = playerHit[j] - closestPoint;
+
+            // ビームの範囲内なら命中
+            if (beamDistance > 20.0f &&
+                beamDistance < 1000.0f &&
+                diff.Length() < 20.0f)
+            {
+                isBeamHit = true;
+                break;
+            }
+        }
+
+        if (isBeamHit)
+        {
+            m_playerHP.Damage(50);
+
+            // ビーム被弾音
+            auto soundSource = NewGO<SoundSource>(0);
+            soundSource->Init(8);
+            soundSource->Play(false);
+
+            m_enemies[i].SetBeamHasDamaged(true);
         }
     }
 
@@ -900,7 +1213,7 @@ void Game::Update()
 
                 Vector3 diff = bulletPos - enemyPos;
 
-                if (diff.Length() < 20.0f)
+                if (diff.Length() < 14.0f)
                 {
                     m_enemies[enemyIndex].Damage(10);
                     m_bullets.Hit(i);
@@ -909,6 +1222,16 @@ void Game::Update()
                     if (m_enemies[enemyIndex].IsDead())
                     {
                         m_defeatedEnemyCount++;
+
+                        // 敵の種類に応じて撃破スコアを加算
+                        if (m_enemies[enemyIndex].IsMidBoss())
+                        {
+                            m_killScore += 500;
+                        }
+                        else
+                        {
+                            m_killScore += 100;
+                        }
 
                         // 爆発エフェクトを生成
                         auto explosionEffect = NewGO<EffectEmitter>(0);
@@ -935,11 +1258,53 @@ void Game::Update()
         }
     }
 
-    // 全ての敵を倒したら次のWaveまで5秒待機
-    if (!isAnyEnemyAlive && !m_isWaveWaiting)
+    // 全ての敵を倒したらWAVE CLEAR表示
+    if (!isAnyEnemyAlive &&
+        m_waveState == WaveState::Battle &&
+        m_currentWave < 5)
     {
+        m_waveState = WaveState::ClearDisplay;
+        m_waveDisplayTimer = 90;
+
+        m_waveText.SetText(L"WAVE CLEAR");
+        m_waveText.SetColor(1.0f, 1.0f, 0.0f, 1.0f);
+
+        // Wave Clear音
+        auto clearSound = NewGO<SoundSource>(0);
+        clearSound->Init(6);
+        clearSound->Play(false);
+
         m_isWaveWaiting = true;
-        m_waveWaitTimer = 150; 
+    }
+
+    // 最終Waveをクリアしたらゲームクリア
+    else if (!isAnyEnemyAlive &&
+        m_waveState == WaveState::Battle &&
+        m_currentWave == 5)
+    {
+        // 最終スコアを計算
+        m_finalScore = m_killScore + m_timeBonus;
+
+        // 経過時間を分・秒に変換
+        int totalSeconds = (int)m_elapsedTime;
+        int minutes = totalSeconds / 60;
+        int seconds = totalSeconds % 60;
+
+        // 表示する文字を作成
+        wchar_t scoreText[64];
+        swprintf_s(scoreText, L"FINAL SCORE: %d", m_finalScore);
+        m_scoreText.SetText(scoreText);
+
+        wchar_t bonusText[64];
+        swprintf_s(bonusText, L"TIME BONUS: %d", m_timeBonus);
+        m_timeBonusText.SetText(bonusText);
+
+        wchar_t timeText[64];
+        swprintf_s(timeText, L"TIME: %02d:%02d", minutes, seconds);
+        m_elapsedTimeText.SetText(timeText);
+
+        // クリア画面へ切り替え
+        m_gameState = GameState::Clear;
     }
 
 
@@ -976,6 +1341,7 @@ void Game::Render(RenderContext& rc)
     if (m_gameState == GameState::Title)
     {
         m_titleUI.Draw(rc);
+        m_fadeSprite.Draw(rc);
         return;
     }
 
@@ -983,13 +1349,37 @@ void Game::Render(RenderContext& rc)
     if (m_gameState == GameState::Clear)
     {
         m_clearUI.Draw(rc);
+        m_fadeSprite.Draw(rc);
+
+        if (m_gameState == GameState::Clear)
+        {
+            m_clearUI.Draw(rc);
+
+            // スコアとタイムを表示
+            m_scoreText.Draw(rc);
+            m_timeBonusText.Draw(rc);
+            m_elapsedTimeText.Draw(rc);
+
+            m_fadeSprite.Draw(rc);
+            return;
+        }
+
         return;
     }
+
+
 
     // ゲームオーバー画面
     if (m_gameState == GameState::GameOver)
     {
         m_gameOverUI.Draw(rc);
+
+        // フェードの透明度を反映
+        m_fadeSprite.SetMulColor(
+            Vector4(0.0f, 0.0f, 0.0f, m_fadeAlpha)
+        );
+
+        m_fadeSprite.Draw(rc);
         return;
     }
 
@@ -1038,5 +1428,14 @@ void Game::Render(RenderContext& rc)
     // HEATの文字と数値を描画
     m_heatLabel.Draw(rc);
     m_heatNumber.Draw(rc);
+
+    // Wave表示
+    m_waveText.Draw(rc);
+
+    // フェード画面を描画
+    m_fadeSprite.SetMulColor(
+        Vector4(0.0f, 0.0f, 0.0f, m_fadeAlpha)
+    );
+    m_fadeSprite.Draw(rc);
 
 }

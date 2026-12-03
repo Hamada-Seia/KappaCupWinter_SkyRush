@@ -14,20 +14,28 @@ void Enemy::Init(const Vector3& pos, bool isMidBoss)
 
     if (m_isMidBoss)
     {
-        // 中ボスのモデル
-        m_modelRender.Init("Assets/modelData/ChuBoss.tkm");
-        m_modelRender.SetScale(Vector3(1.00f, 1.00f, 1.00f));
+        // 中ボスのモデルを初回だけ初期化
+        if (!m_isMidBossModelInitialized)
+        {
+            m_midBossModelRender.Init("Assets/modelData/ChuBoss.tkm");
+            m_isMidBossModelInitialized = true;
+        }
 
-        // 中ボスのHP
+        m_midBossModelRender.SetScale(Vector3(1.25f, 1.25f, 1.25f));
+
         m_maxHP = 180;
     }
     else
     {
-        // 小敵のモデル
-        m_modelRender.Init("Assets/modelData/NormalEnemy.tkm");
-        m_modelRender.SetScale(Vector3(0.75f, 0.75f, 0.75f));
+        // 小敵のモデルを初回だけ初期化
+        if (!m_isSmallModelInitialized)
+        {
+            m_smallModelRender.Init("Assets/modelData/NormalEnemy.tkm");
+            m_isSmallModelInitialized = true;
+        }
 
-        // 小敵のHP
+        m_smallModelRender.SetScale(Vector3(0.75f, 0.75f, 0.75f));
+
         m_maxHP = 90;
     }
     m_pos = pos;
@@ -52,11 +60,20 @@ void Enemy::Init(const Vector3& pos, bool isMidBoss)
 
     m_attackTimer = rand() % 90 + 60;
     m_chargeTimer = 0;
-    m_modelRender.SetPosition(m_pos);
-
     Quaternion rot;
     rot.SetRotationDegY(180.0f);
-    m_modelRender.SetRotation(rot);
+
+    // 使用するモデルに位置と回転を設定
+    if (m_isMidBoss)
+    {
+        m_midBossModelRender.SetPosition(m_pos);
+        m_midBossModelRender.SetRotation(rot);
+    }
+    else
+    {
+        m_smallModelRender.SetPosition(m_pos);
+        m_smallModelRender.SetRotation(rot);
+    }
 
     m_isCharging = false;
     m_hasDamaged = false;
@@ -66,6 +83,12 @@ void Enemy::Init(const Vector3& pos, bool isMidBoss)
     m_warningTimer = 0;
     m_savedPlayerPos = Vector3::Zero;
     m_chargeDirection = Vector3::Zero;
+
+    // 中ボスのビーム状態をリセット
+    m_isFiringBeam = false;
+    m_beamTimer = 0;
+    m_beamDirection = Vector3::Zero;
+    m_beamHasDamaged = false;
 
     // 敵を出現状態にする
     m_isActive = true;
@@ -101,6 +124,22 @@ void Enemy::Update(const Vector3& playerPos, const Vector3& playerForward)
             m_pos += toHome * (m_moveSpeed * 3.5f);
         }
     }
+
+    // ② 中ボスのビーム発射中
+    else if (m_isFiringBeam)
+    {
+        m_beamTimer--;
+
+        // ビーム終了
+        if (m_beamTimer <= 0)
+        {
+            m_isFiringBeam = false;
+
+            // 次の攻撃まで待機
+            m_attackTimer = rand() % 90 + 60;
+        }
+    }
+
     // ② 突進中
     else if (m_isCharging)
     {
@@ -121,31 +160,52 @@ void Enemy::Update(const Vector3& playerPos, const Vector3& playerForward)
     {
         m_warningTimer--;
 
-        // 予告終了後、保存地点へ突進
+        // 予告終了後、攻撃を開始
         if (m_warningTimer <= 0)
         {
             m_isWarning = false;
-            m_isCharging = true;
-            m_chargeTimer = 30;
 
-            // 保存したプレイヤー位置への方向を計算
-            m_chargeDirection = m_savedPlayerPos - m_pos;
-
-            // 方向を正規化
-            if (m_chargeDirection.Length() > 0.001f)
+            if (m_isMidBoss)
             {
-                m_chargeDirection.Normalize();
+                // 中ボスはビーム攻撃
+                m_isFiringBeam = true;
+                m_beamTimer = 135;
+
+                // 予告開始時に保存したプレイヤー位置へ向ける
+                m_beamDirection = m_savedPlayerPos - m_pos;
+
+                if (m_beamDirection.Length() > 0.001f)
+                {
+                    m_beamDirection.Normalize();
+                }
+                else
+                {
+                    m_beamDirection = Vector3::Front;
+                }
+
+                // ビームのダメージ判定をリセット
+                m_beamHasDamaged = false;
             }
             else
             {
-                m_chargeDirection = Vector3::Front;
+                // 小敵は今まで通り突進
+                m_isCharging = true;
+                m_chargeTimer = 30;
+
+                m_chargeDirection = m_savedPlayerPos - m_pos;
+
+                if (m_chargeDirection.Length() > 0.001f)
+                {
+                    m_chargeDirection.Normalize();
+                }
+                else
+                {
+                    m_chargeDirection = Vector3::Front;
+                }
+
+                m_chargeStarted = true;
+                m_hasDamaged = false;
             }
-
-            // 突進開始を知らせる
-            m_chargeStarted = true;
-
-            // 今回の突進のダメージ判定をリセット
-            m_hasDamaged = false;
         }
     }
     // ④ 通常待機中
@@ -165,15 +225,32 @@ void Enemy::Update(const Vector3& playerPos, const Vector3& playerForward)
     }
 
     // 敵モデルの位置を更新
-    m_modelRender.SetPosition(m_pos);
-    m_modelRender.Update();
+if (m_isMidBoss)
+{
+    m_midBossModelRender.SetPosition(m_pos);
+    m_midBossModelRender.Update();
+}
+else
+{
+    m_smallModelRender.SetPosition(m_pos);
+    m_smallModelRender.Update();
+}
+
 }
 
 void Enemy::Render(RenderContext& rc)
 {
-    if (m_isActive && !IsDead())
+    if (!m_isActive || IsDead())
+        return;
+
+    // 中ボスと小敵で描画するモデルを切り替える
+    if (m_isMidBoss)
     {
-        m_modelRender.Draw(rc);
+        m_midBossModelRender.Draw(rc);
+    }
+    else
+    {
+        m_smallModelRender.Draw(rc);
     }
 }
 
@@ -205,10 +282,25 @@ bool Enemy::IsDead() const
     return m_hp <= 0;
 }
 
+// 中ボスかどうか取得
+bool Enemy::IsMidBoss() const
+{
+    return m_isMidBoss;
+}
+
 void Enemy::SetPosition(const Vector3& pos)
 {
     m_pos = pos;
-    m_modelRender.SetPosition(m_pos);
+
+    // 使用するモデルの位置を更新
+    if (m_isMidBoss)
+    {
+        m_midBossModelRender.SetPosition(m_pos);
+    }
+    else
+    {
+        m_smallModelRender.SetPosition(m_pos);
+    }
 }
 
 // 突進開始フラグを取得
@@ -229,6 +321,18 @@ void Enemy::SetHasDamaged(bool hasDamaged)
     m_hasDamaged = hasDamaged;
 }
 
+// ビームでダメージを与えたか確認
+bool Enemy::HasBeamDamaged() const
+{
+    return m_beamHasDamaged;
+}
+
+// ビームのダメージ判定を変更
+void Enemy::SetBeamHasDamaged(bool hasDamaged)
+{
+    m_beamHasDamaged = hasDamaged;
+}
+
 // 攻撃予告中か取得
 bool Enemy::IsWarning() const
 {
@@ -245,6 +349,18 @@ Vector3 Enemy::GetSavedPlayerPos() const
 bool Enemy::IsCharging() const
 {
     return m_isCharging;
+}
+
+// ビーム発射中か確認
+bool Enemy::IsFiringBeam() const
+{
+    return m_isFiringBeam;
+}
+
+// ビームの発射方向を取得
+Vector3 Enemy::GetBeamDirection() const
+{
+    return m_beamDirection;
 }
 
 // 敵の回転を取得

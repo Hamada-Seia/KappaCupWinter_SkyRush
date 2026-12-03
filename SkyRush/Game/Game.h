@@ -64,17 +64,44 @@ private:
     // 爆発エフェクト
     EffectEmitter* m_explosionEffect = nullptr;
 
-    //PlayerのHP
-    PlayerHP m_playerHP;
-
     // 敵の最大管理数
     static const int MAX_ENEMIES = 10;
+
+    // 中ボスのビームエフェクト
+    EffectEmitter* m_midBossBeamEffects[MAX_ENEMIES] = {};
+
+    // ビーム発射状態を前フレームと比較する
+    bool m_wasFiringBeam[MAX_ENEMIES] = {};
+
+    //PlayerのHP
+    PlayerHP m_playerHP;
 
     // 敵の管理
     Enemy m_enemies[MAX_ENEMIES];
 
     // 現在のWave（1～5）
     int m_currentWave = 1;
+
+    // Wave演出の状態
+    enum class WaveState
+    {
+        GameStartWait,  // ゲーム開始後の待機
+        Battle,         // 戦闘中
+        ClearDisplay,   // WAVE CLEAR表示中
+        Waiting,        // 次Waveまで待機
+        StartDisplay    // 次Wave開始表示中
+    };
+
+    WaveState m_waveState = WaveState::GameStartWait;
+
+    // Wave演出用タイマー
+    int m_waveDisplayTimer = 0;
+
+    // ゲーム開始後の待機タイマー
+    int m_gameStartTimer = 0;
+
+    // Wave表示用フォント
+    nsK2Engine::FontRender m_waveText;
 
     // 次のWaveまでの待機時間
     int m_waveWaitTimer = 0;
@@ -111,15 +138,53 @@ private:
     nsK2Engine::SpriteRender m_clearUI;
     nsK2Engine::SpriteRender m_gameOverUI;
 
-    // 小敵の攻撃予告ライン
+    // クリア画面のスコア表示
+    nsK2Engine::FontRender m_scoreText;
+    nsK2Engine::FontRender m_timeBonusText;
+
+    // クリア画面の経過時間表示
+    nsK2Engine::FontRender m_elapsedTimeText;
+
+    // 攻撃予告ライン
     nsK2Engine::SpriteRender m_warningLines[MAX_ENEMIES];
 
     // ゲームの進行状態
     GameState m_gameState = GameState::Title;
+
+    // フェード演出
+    enum class FadeState
+    {
+        None,       // フェードなし
+        FadeIn,     // フェードイン
+        FadeOut     // フェードアウト
+    };
+
+    FadeState m_fadeState = FadeState::None;
+
+    float m_fadeAlpha = 0.0f;  // 画面の暗さ（0.0～1.0）
+    float m_fadeSpeed = 0.02f; // フェード速度
+
+    // フェード用の黒い画面
+    nsK2Engine::SpriteRender m_fadeSprite;
 
     // 撃墜した小敵の数
     int m_defeatedEnemyCount = 0;
 
     // 小敵の最大出現数(アルファ版)
     const int MAX_ENEMY_COUNT = 5;
+
+    // ゲームオーバー画面への切り替え待ち
+    bool m_isGameOverPending = false;
+
+    // 経過時間（秒）
+    float m_elapsedTime = 0.0f;
+
+    // 撃破スコア
+    int m_killScore = 0;
+
+    // タイムボーナス
+    int m_timeBonus = 30000;
+
+    // 最終スコア
+    int m_finalScore = 0;
 };
